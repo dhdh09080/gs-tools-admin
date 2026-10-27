@@ -1,0 +1,1 @@
+{"name":"gs-tools-admin","private":true,"engines":{"node":"22.x"},"scripts":{"test":"node --test test/*.test.cjs"}}

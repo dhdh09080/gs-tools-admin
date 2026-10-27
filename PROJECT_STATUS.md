@@ -1,6 +1,11 @@
 # GS Tools Admin — Project Status
 
-Last updated: 2026-10-12
+Last updated: 2026-10-27
+
+## 2026-10-27 PMX shared services
+- Added the fixed-purpose `GET /api/site-services` Node function for address search, project-name address candidates, KMA weather, and readiness flags. Provider credentials are production sensitive server env vars, never frontend settings or repository content.
+- Existing static admin UI, Supabase tables/RLS, authentication, membership, approval workflow, and storage are unchanged. PMX extension notes/feedback reuse the current `pmx` program's public notice/approved-release feed and minimal insert inbox.
+- See `SITE_SERVICES.md` for endpoint scope, configuration, and posting instructions. Automated checks use isolated fixtures and do not publish notices or submit real feedback. Production/provider checks are recorded in the PMX Windows validation report after deployment.
 
 ## Current production
 - URL: https://gs-tools-admin.vercel.app/
