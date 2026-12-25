@@ -7,3 +7,23 @@ test('DFS grid and issue cutoffs retain the established Windows weather math',()
 test('project-name lookup returns address candidates from the fixed Kakao keyword endpoint',async()=>{const r=await run('action=place&q=QA',{fetchImpl:async(url)=>{assert.equal(new URL(url).pathname,'/v2/local/search/keyword.json');return{ok:true,text:async()=>JSON.stringify({documents:[{place_name:'QA 현장',road_address_name:'QA 도로 3',x:'127',y:'37.5',phone:'DO_NOT_RETURN'}]})};}});assert.equal(r.status,200);assert.deepEqual(r.body.results,[{name:'QA 도로 3',place:'QA 현장',latitude:'37.5',longitude:'127'}]);assert(!JSON.stringify(r).includes('DO_NOT_RETURN'));});
 test('weather decodes the encoded key once and emits only the supported data contract',async()=>{const calls=[];const r=await run('action=weather&latitude=37.5665&longitude=126.978',{fetchImpl:async(url)=>{const u=new URL(url);calls.push(u);assert.equal(u.origin,'https://apis.data.go.kr');assert.equal(u.searchParams.get('serviceKey'),'fake+service/key==');const observation=u.pathname.endsWith('getUltraSrtNcst');const rows=observation?[{category:'T1H',obsrValue:'19.5'},{category:'WSD',obsrValue:'2.1'},{category:'PTY',obsrValue:'0'}]:[{category:'SKY',fcstValue:'1',fcstDate:'20261027',fcstTime:'1700'},{category:'POP',fcstValue:'10',fcstDate:'20261027',fcstTime:'1700'},{category:'TMX',fcstValue:'23',fcstDate:'20261027',fcstTime:'1500'},{category:'TMN',fcstValue:'12',fcstDate:'20261027',fcstTime:'0600'}];return{ok:true,text:async()=>JSON.stringify({response:{header:{resultCode:'00'},body:{items:{item:rows}}}})};}});assert.equal(r.status,200);assert.equal(r.body.temperature,'19.5');assert.equal(r.body.high,'23');assert.equal(r.body.low,'12');assert.equal(calls.length,3);assert(!JSON.stringify(r).includes('service/key'));});
 test('provider errors never echo keys, URLs or private upstream text',async()=>{const r=await run('action=location&q=test',{fetchImpl:async()=>{throw Error(env.KAKAO_REST_API_KEY);}});assert.equal(r.status,502);assert(!JSON.stringify(r).includes(env.KAKAO_REST_API_KEY));const bad=await run('action=weather&latitude=37.5&longitude=127',{fetchImpl:async()=>({ok:true,text:async()=>JSON.stringify({response:{header:{resultCode:'30',message:env.KMA_SERVICE_KEY}}})})});assert.equal(bad.status,502);assert(!JSON.stringify(bad).includes('fake%'));});
+
+test('detail preserves summary and whitelists KMA values, zeros, ranges and alerts',async()=>{
+ const url='action=weather&latitude=37.56&longitude=126.97';
+ let count=0, warn='o 한파주의보 : 서울특별시(서울동북권), 경기도(광명)\no 강풍경보 : 제주도';
+ const fetchImpl=async raw=>{
+  const u=new URL(raw);
+  let item;
+  if(u.pathname.endsWith('/getPwnStatus')){count++;if(warn===null)throw Error('offline');item=[{t6:warn}];}
+  else if(u.pathname.endsWith('/getUltraSrtNcst'))item=[{category:'T1H',obsrValue:'2'},{category:'WSD',obsrValue:'0'}];
+  else item=Object.entries({TMP:u.searchParams.get('base_time')==='0200'?1:0,WSD:0,REH:50,SKY:1,PTY:0,PCP:'1.0mm 미만',POP:0,secret:'hidden'}).map(([category,fcstValue])=>({fcstDate:'20261027',fcstTime:'1700',category,fcstValue}));
+  return {ok:true,text:async()=>JSON.stringify({response:{header:{resultCode:'00'},body:{items:{item}}}})};
+ };
+ const legacy=await run(url,{fetchImpl});assert.equal(count,0);
+ const {hourly,warnings,...summary}=(await run(url+'&detail=1',{fetchImpl})).body;
+ assert.deepEqual(summary,legacy.body);
+ assert.deepEqual(hourly,[{date:'20261027',hour:'17',temperature:0,humidity:50,wind:0,sky:1,precipitationType:0,precipitation:'1.0mm 미만',rainProbability:0}]);
+ assert.equal(warnings.length,2);assert.equal(warnings[0].name,'한파주의보');
+ for(warn of ['<bad>','',null])assert.equal((await run(url+'&detail=1',{fetchImpl})).body.warnings,null);
+ warn='기상특보 없음';assert.deepEqual((await run(url+'&detail=1',{fetchImpl})).body.warnings,[]);
+});
